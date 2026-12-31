@@ -105,8 +105,9 @@ def bg(d, op):
 
 
 def rim(d, op):
-    return (f'<path class="ColorScheme-Text" fill="none" stroke="currentColor" '
-            f'stroke-width="1" stroke-opacity="{op}" d="{d}"/>')
+    # Кромка — заливка, а не stroke: Qt прибавляет обводку к размерам элемента,
+    # и KSvg получает 14.5px вместо 14px, отчего части рамки наезжают друг на друга.
+    return f'<path class="ColorScheme-Text" fill="currentColor" fill-opacity="{op}" d="{d}"/>'
 
 
 def rect(x, y, w, h):
@@ -131,9 +132,10 @@ def frame(prefix, oy, R, op, mask=False, edge=True, C=32):
     def corner(name, x, y, cx, cy, start, levels):
         a, b = pt(cx, cy, start, R), pt(cx, cy, start + 90, R)
         d = f"M{cx},{cy}L{a}A{R},{R} 0 0 1 {b}z"
-        r = R - .5
-        arcs = [line(f"M{pt(cx, cy, start + 30*i, r)}A{r},{r} 0 0 1 {pt(cx, cy, start + 30*(i+1), r)}", lv)
-                for i, lv in enumerate(levels)]
+        def ring(a0, a1):
+            return (f"M{pt(cx, cy, a0, R)}A{R},{R} 0 0 1 {pt(cx, cy, a1, R)}"
+                    f"L{pt(cx, cy, a1, R-1)}A{R-1},{R-1} 0 0 0 {pt(cx, cy, a0, R-1)}z")
+        arcs = [line(ring(start + 30*i, start + 30*(i+1)), lv) for i, lv in enumerate(levels)]
         el(name, paint(d), *arcs)
 
     mid = (RIM["top"] + RIM["side"]) / 2
@@ -143,10 +145,10 @@ def frame(prefix, oy, R, op, mask=False, edge=True, C=32):
     corner("topright", X+L, Y, X+L, Y+R, 270, [RIM["top"], mid, RIM["side"]])
     corner("bottomright", X+L, Y+L, X+L, Y+L, 0, [RIM["side"], low, RIM["bottom"]])
     corner("bottomleft", X, Y+L, X+R, Y+L, 90, [RIM["bottom"], low, RIM["side"]])
-    el("top", paint(rect(X+R, Y, C, R)), line(f"M{X+R},{Y+.5}h{C}", RIM["top"]))
-    el("bottom", paint(rect(X+R, Y+L, C, R)), line(f"M{X+R},{Y+L+R-.5}h{C}", RIM["bottom"]))
-    el("left", paint(rect(X, Y+R, R, C)), line(f"M{X+.5},{Y+R}v{C}", RIM["side"]))
-    el("right", paint(rect(X+L, Y+R, R, C)), line(f"M{X+L+R-.5},{Y+R}v{C}", RIM["side"]))
+    el("top", paint(rect(X+R, Y, C, R)), line(rect(X+R, Y, C, 1), RIM["top"]))
+    el("bottom", paint(rect(X+R, Y+L, C, R)), line(rect(X+R, Y+L+R-1, C, 1), RIM["bottom"]))
+    el("left", paint(rect(X, Y+R, R, C)), line(rect(X, Y+R, 1, C), RIM["side"]))
+    el("right", paint(rect(X+L, Y+R, R, C)), line(rect(X+L+R-1, Y+R, 1, C), RIM["side"]))
     el("center", paint(rect(X+R, Y+R, C, C)))
     return "".join(out)
 
@@ -228,7 +230,7 @@ def plasma_style(root):
         write(d / f"{name}.svg", svg(RADIUS[r], FILL[f], m, ss, sa))
         write(d / f"solid/{name}.svg", svg(RADIUS[r], FILL["solid"], m, ss, sa))
     write(d / "metadata.json", json.dumps({"KPlugin": {
-        "Id": "frostline", "Name": "Frostline", "Version": "0.1", "License": "GPL-2.0-or-later",
+        "Id": "frostline", "Name": "Frostline", "Version": "0.1.1", "License": "GPL-2.0-or-later",
         "Description": "Матовое стекло со световой кромкой поверх Darkly"},
         "X-Plasma-API-Minimum-Version": "6.0"}, ensure_ascii=False, indent=2))
     write(d / "plasmarc", """[Settings]
