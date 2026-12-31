@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+source "$(dirname "$(readlink -f "$0")")/lib/common.sh"
+
+usage() { cat <<'H'
+Использование: ./install.sh [опции]
+  --light              светлый вариант (по умолчанию тёмный)
+  --glass=off|subtle|strong   преломление (subtle)
+  --layout=islands|bar ЗАМЕНИТЬ панели на раскладку темы (без флага панели не трогаются)
+  --floating | --no-floating  открепление titlebar принудительно вкл/выкл
+  --no-deps            не ставить пакеты (быстрая переустановка при разработке)
+  --rebuild            пересобрать Better Blur DX и Darkly (после обновления KWin)
+  --no-gtk             не трогать GTK
+  --yes                не спрашивать подтверждение «оставить изменения?»
+H
+}
+
+VARIANT=dark GLASS=subtle LAYOUT="" FLOATING=auto DEPS=1 REBUILD=0 GTK=1 YES=0
+for a in "$@"; do case $a in
+    --light) VARIANT=light ;;
+    --glass=off|--glass=subtle|--glass=strong) GLASS=${a#*=} ;;
+    --layout=islands|--layout=bar) LAYOUT=${a#*=} ;;
+    --floating) FLOATING=1 ;;
+    --no-floating) FLOATING=0 ;;
+    --no-deps) DEPS=0 ;;
+    --rebuild) REBUILD=1 ;;
+    --no-gtk) GTK=0 ;;
+    --yes) YES=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; die "неизвестная опция: $a" ;;
+esac; done
+
+[[ $EUID -ne 0 ]] || die "запускайте без sudo: тема ставится пользователю"
+have python3 || die "нужен python"
+have plasma-apply-lookandfeel || die "это не KDE Plasma 6"
+in_plasma || die "запустите из сеанса Plasma (восстановление из TTY — через restore.sh)"
+mkdir -p "$STATE"
+
+# ─── зависимости ────────────────────────────────────────────────────────────
+pkg_ver() { pacman -Q "$1" 2>/dev/null | awk '{print $2}'; }
+darkly_pkg() { grep -m1 -xE 'darkly(-frostline|-bin|-git)?' < <(pacman -Qq 2>/dev/null) || true; }
+darkly_new_enough() {
+    local p; p=$(darkly_pkg)
+    [[ -n $p ]] && (( $(vercmp "$(pkg_ver "$p")" 0.6.4) >= 0 ))
+}
+record() { grep -qxF "$1" "$STATE/installed-pkgs" 2>/dev/null || echo "$1" >>"$STATE/installed-pkgs"; }
+
+build_darkly() {
+    local had; had=$(darkly_pkg)
+    say "Собираю Darkly 0.6.4 (закреплённый коммит)"
+    local dir="$CACHE/frostline/darkly"
+    mkdir -p "$dir"; cp "$REPO/pkg/darkly-frostline/PKGBUILD" "$dir/"
+    (cd "$dir" && makepkg -sfi --needed)
+    [[ -n $had ]] || record darkly-frostline
+}
+
+install_deps() {
+    have pacman || die "автоустановка рассчитана на Arch/CachyOS; используйте --no-deps"
+    sudo pacman -S --needed base-devel git sassc curl
+    local plugins; plugins=$(qtpaths6 --plugin-dir 2>/dev/null || echo /usr/lib/qt6/plugins)
+    if [[ -z $(darkly_pkg) && -f $plugins/styles/darkly6.so ]]; then
+        warn "Darkly собран вручную (не пакет): не трогаю. Чтобы управлял pacman, удалите его"
+        warn "командой './install.sh remove' из репозитория Darkly и запустите установку снова."
+    elif ! darkly_new_enough || (( REBUILD )); then
+        build_darkly
+    fi
+    local blur_pkg=0
+    { pacman -Q kwin-effects-better-blur-dx || pacman -Q kwin-effects-better-blur-dx-git; } >/dev/null 2>&1 && blur_pkg=1
+    if (( ! blur_pkg )) && [[ -f $plugins/kwin/effects/plugins/better_blur_dx.so ]]; then
+        warn "Better Blur DX собран вручную: не трогаю (после обновления KWin пересоберите его сами)."
+    elif (( ! blur_pkg || REBUILD )); then
+        have paru || die "нужен paru для Better Blur DX"
+        local had=0; pacman -Qq kwin-effects-better-blur-dx >/dev/null 2>&1 && had=1
+        paru -S --rebuild kwin-effects-better-blur-dx
+        (( had )) || record kwin-effects-better-blur-dx
+    fi
+    local theme dst="$DATA/icons"
+    for theme in Bibata-Modern-Ice Bibata-Modern-Classic; do
+        [[ -d /usr/share/icons/$theme || -d $dst/$theme || -d $HOME/.icons/$theme ]] && continue
+        say "Скачиваю курсор $theme"
+        mkdir -p "$dst"
+        curl -fsSL "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/$theme.tar.xz" |
+            tar -xJ -C "$dst"
+        echo "$dst/$theme" >>"$STATE/installed-paths"
+    done
+}
+(( DEPS )) && install_deps
+
+plugin_dir=$(qtpaths6 --plugin-dir 2>/dev/null || echo /usr/lib/qt6/plugins)
+[[ -f $plugin_dir/styles/darkly6.so ]] || die "Darkly не найден"
+[[ -f $plugin_dir/kwin/effects/plugins/better_blur_dx.so ]] || die "Better Blur DX не найден"
+if [[ $FLOATING == auto ]]; then
+    FLOATING=0
+    if darkly_new_enough && [[ -f $plugin_dir/kwin/effects/plugins/floatingTitlebar.so ]]; then
+        FLOATING=1
+    else
+        warn "Открепление titlebar выключено: нужен пакет Darkly ≥ 0.6.4 (в старых есть падения KWin)."
+        warn "Запустите без --no-deps или включите вручную флагом --floating."
+    fi
+fi
+
+# ─── бэкап ──────────────────────────────────────────────────────────────────
+BACKUP="$STATE/backups/$(date +%Y%m%d-%H%M%S-%N)"
+say "Бэкап: $BACKUP"
+cfg backup "$BACKUP"
+cp "$REPO/tools/config.py" "$BACKUP/"
+cat >"$BACKUP/restore.sh" <<'R'
+#!/usr/bin/env bash
+# Полный откат к состоянию на момент бэкапа. Работает из TTY (Ctrl+Alt+F3).
+d="$(cd "$(dirname "$0")" && pwd)"
+systemctl --user stop plasma-plasmashell.service 2>/dev/null
+python3 "$d/config.py" restore-full "$d" 1 && echo "Восстановлено. Перезайдите в сеанс."
+qdbus6 org.kde.KWin /KWin reconfigure 2>/dev/null
+systemctl --user start plasma-plasmashell.service 2>/dev/null
+R
+chmod +x "$BACKUP/restore.sh"
+# «original» — состояние до самой первой установки, по нему работает uninstall
+[[ -f $STATE/original/complete ]] || { rm -rf "$STATE/original"; cp -a "$BACKUP" "$STATE/original"; }
+
+rollback() {
+    trap - ERR INT TERM
+    warn "Откатываю изменения…"
+    shell_stop
+    cfg restore-full "$BACKUP" 1
+    sync_effects; flush_cache; shell_start
+    warn "Восстановлено из $BACKUP. Перезапустите открытые приложения."
+    exit 1
+}
+trap rollback ERR INT TERM
+
+# ─── установка ──────────────────────────────────────────────────────────────
+say "Генерирую и устанавливаю тему"
+rm -rf "$REPO/build"
+python3 "$REPO/tools/generate.py" "$REPO/build"
+rm -rf "$DATA/plasma/desktoptheme/frostline" "$DATA"/plasma/look-and-feel/org.frostline.{dark,light}
+mkdir -p "$DATA"
+cp -a "$REPO/build/." "$DATA/"
+flush_cache
+
+SCHEME=FrostlineDark CURSOR=Bibata-Modern-Ice
+[[ $VARIANT == light ]] && SCHEME=FrostlineLight CURSOR=Bibata-Modern-Classic
+# darklyrc пишем до применения стиля, чтобы приложения сразу прочитали его
+cfg apply "$VARIANT" "$GLASS" "$FLOATING"
+plasma-apply-lookandfeel -a "org.frostline.$VARIANT"
+# apply-* ничего не делают, если имя не изменилось, поэтому сначала переключаем
+plasma-apply-colorscheme BreezeClassic >/dev/null 2>&1 || true
+plasma-apply-colorscheme "$SCHEME"
+plasma-apply-desktoptheme default >/dev/null 2>&1 || true
+plasma-apply-desktoptheme frostline
+plasma-apply-cursortheme "$CURSOR" || warn "курсор $CURSOR не найден"
+cfg apply "$VARIANT" "$GLASS" "$FLOATING"
+sync_effects
+dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect better_blur_dx || true
+
+if (( GTK )); then
+    src="$STATE/darkly-gtk"
+    [[ -d $src ]] || git clone -q --depth 1 https://github.com/wrymt/darkly-gtk "$src"
+    if have sassc; then
+        "$src/install.sh" -l >/dev/null
+        dbus org.kde.kded6 /modules/gtkconfig org.kde.GtkConfig.setGtkTheme Darkly ||
+            warn "выберите GTK-тему Darkly в Параметрах → Стиль приложений"
+        sleep 1
+        cfg gtk-fix "$VARIANT"
+    else
+        warn "нет sassc — GTK-тема пропущена"
+    fi
+fi
+
+if [[ -n $LAYOUT ]]; then
+    say "Меняю панели: $LAYOUT"
+    : >"$STATE/layout-changed"
+    script=$(<"$REPO/lib/layout.js")
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        "var MODE='$LAYOUT';$script"
+fi
+
+shell_stop; shell_start
+
+# ─── подтверждение ──────────────────────────────────────────────────────────
+if (( ! YES )) && [[ -t 0 ]]; then
+    ok=""
+    read -r -t 60 -p "Оставить изменения? [y/N] (через 60 с — откат) " ok || echo
+    [[ $ok == [yYдД]* ]] || rollback
+fi
+trap - ERR INT TERM
+say "Готово. Выйдите из сеанса и войдите снова, чтобы стиль подхватили все приложения."
+say "Откат этого запуска: $BACKUP/restore.sh"
