@@ -5,16 +5,17 @@ source "$(dirname "$(readlink -f "$0")")/lib/common.sh"
 PURGE=0
 for a in "$@"; do case $a in
     --purge-deps) PURGE=1 ;;
-    -h|--help) echo "./uninstall.sh [--purge-deps]  (удалить и пакеты, поставленные install.sh)"; exit 0 ;;
-    *) die "неизвестная опция: $a" ;;
+    -h|--help) echo "./uninstall.sh [--purge-deps] [--lang=ru|en]  ($(t "--purge-deps удаляет и пакеты, поставленные install.sh" "--purge-deps also removes packages installed by install.sh"))"; exit 0 ;;
+    --lang=ru|--lang=en) ;;   # handled in lib/common.sh
+    *) die "$(t "неизвестная опция: $a" "unknown option: $a")" ;;
 esac; done
-[[ $EUID -ne 0 ]] || die "запускайте без sudo"
-[[ -f $STATE/original/complete ]] || die "исходный бэкап не найден: тема не установлена?"
+[[ $EUID -ne 0 ]] || die "$(t "запускайте без sudo" "run without sudo")"
+[[ -f $STATE/original/complete ]] || die "$(t "исходный бэкап не найден: тема не установлена?" "original backup not found: is the theme installed?")"
 
 LAYOUT=0; [[ -f $STATE/layout-changed ]] && LAYOUT=1
 (( LAYOUT )) && shell_stop
 
-say "Возвращаю настройки"
+say "$(t "Возвращаю настройки" "Restoring your settings")"
 cfg restore-managed "$STATE/original" "$LAYOUT"
 
 # re-apply the previous themes so that the session updates on the fly
@@ -26,8 +27,8 @@ if in_plasma; then
     plasma-apply-cursortheme "$cur" >/dev/null 2>&1 || true
 fi
 
-say "Удаляю файлы темы"
-python3 "$REPO/tools/palettes.py" firefox remove || warn "проверьте userChrome.css в профиле Firefox"
+say "$(t "Удаляю файлы темы" "Removing theme files")"
+python3 "$REPO/tools/palettes.py" firefox remove || warn "$(t "проверьте userChrome.css в профиле Firefox" "check userChrome.css in your Firefox profile")"
 rm -f "$DATA"/konsole/Frostline{Dark,Light}.colorscheme "$STATE/night.tdesktop-theme" \
       "$HOME/frostline.tdesktop-palette"
 rm -rf "$DATA/plasma/desktoptheme/frostline" "$DATA"/plasma/look-and-feel/org.frostline.{dark,light} \
@@ -49,4 +50,4 @@ fi
 # the next installation will capture a fresh "original"
 mv "$STATE/original" "$STATE/backups/original-$(date +%Y%m%d-%H%M%S)"
 rm -f "$STATE/layout-changed"
-say "Удалено. Бэкапы оставлены в $STATE/backups. Перезайдите в сеанс."
+say "$(t "Удалено. Бэкапы оставлены в $STATE/backups. Перезайдите в сеанс." "Removed. Backups are kept in $STATE/backups. Log out and back in.")"

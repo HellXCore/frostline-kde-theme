@@ -279,7 +279,8 @@ def plasma_style(root):
     write(d / "widgets/viewitem.svg", viewitem())
     write(d / "metadata.json", json.dumps({"KPlugin": {
         "Id": "frostline", "Name": "Frostline", "Version": "0.2.0", "License": "GPL-2.0-or-later",
-        "Description": "Frosted glass with an illuminated edge on top Darkly"},
+        "Description": "Frosted glass with an illuminated edge on top of Darkly",
+        "Description[ru]": "Матовое стекло со световой кромкой поверх Darkly"},
         "X-Plasma-API-Minimum-Version": "6.0"}, ensure_ascii=False, indent=2))
     write(d / "plasmarc", """[Settings]
 FallbackTheme=darkly
@@ -301,7 +302,8 @@ def look_and_feel(root, s):
         "KPackageStructure": "Plasma/LookAndFeel",
         "KPlugin": {"Id": s["lnf"], "Name": s["name"], "Version": "0.1",
                     "License": "GPL-2.0-or-later",
-                    "Description": "Acrylic-стекло: Darkly + Better Blur DX + Bibata"},
+                    "Description": "Acrylic glass: Darkly + Better Blur DX + Bibata",
+                    "Description[ru]": "Acrylic-стекло: Darkly + Better Blur DX + Bibata"},
         "X-Plasma-APIVersion": "2"}, ensure_ascii=False, indent=2))
     # The `contents/layouts` file is intentionally absent: a theme cannot physically affect the panels.
     write(d / "contents/defaults", f"""[kdeglobals][KDE]

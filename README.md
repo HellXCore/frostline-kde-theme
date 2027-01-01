@@ -8,6 +8,7 @@ Frosted glass for Plasma 6.7/6.8: Darkly + Better Blur DX + Bibata.
 
 ## Installation
 ```bash
+./install.sh --lang=en          # message language (default: system locale)
 ./install.sh                    # dark theme, panels are NOT changed
 ./install.sh --light
 ./install.sh --layout=islands   # centered dock + tray island on the right
@@ -56,6 +57,7 @@ This performs a full file rollback to the state right before that run.
 
 ## Установка
 ```bash
+./install.sh --lang=ru          # язык сообщений (по умолчанию по локали)
 ./install.sh                    # тёмная тема, панели НЕ меняются
 ./install.sh --light
 ./install.sh --layout=islands   # док по центру + остров трея справа

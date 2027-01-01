@@ -145,6 +145,12 @@ def gtk_fix(variant):
 
 
 # ─── backup and recovery ──────────────────────────────────────────────────────
+def t(ru, en):
+    """Message in the language chosen by lib/common.sh (or by the locale when run directly)."""
+    lang = os.environ.get("FROSTLINE_LANG") or os.environ.get("LANG", "")
+    return ru if lang.startswith("ru") else en
+
+
 def remove(p):
     if p.is_symlink() or p.is_file():
         p.unlink()
@@ -178,7 +184,7 @@ def backup(dest):
 def restore_full(src, with_layout):
     src = Path(src)
     if not (src / "complete").exists():
-        sys.exit(f"Бэкап неполный или не найден: {src}")
+        sys.exit(t(f"Бэкап неполный или не найден: {src}", f"Backup is incomplete or missing: {src}"))
     for rel, path in TRACKED.items():
         if rel in LAYOUT and not with_layout:
             continue
@@ -193,7 +199,7 @@ def restore_managed(src, with_layout):
     """Для uninstall: We return only our own keys; we do not touch changes made by others."""
     src = Path(src)
     if not (src / "complete").exists():
-        sys.exit(f"Исходный бэкап не найден: {src}")
+        sys.exit(t(f"Исходный бэкап не найден: {src}", f"Original backup not found: {src}"))
     saved = src / "files"
     managed = settings("dark", "subtle", True)
     for name, groups in managed.items():
@@ -231,4 +237,4 @@ if __name__ == "__main__":
         fn = restore_full if cmd == "restore-full" else restore_managed
         fn(a[0], len(a) > 1 and a[1] == "1")
     else:
-        sys.exit("команды: backup | apply | gtk-fix | restore-full | restore-managed")
+        sys.exit(t("команды", "commands") + ": backup | apply | gtk-fix | restore-full | restore-managed")

@@ -5,9 +5,22 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/frostline"
 
+# UI language: --lang=ru|en, else FROSTLINE_LANG, else the system locale (ru* -> ru, anything else -> en).
+# This file is sourced before option parsing, so even early errors are translated.
+for arg in "$@"; do
+    case $arg in --lang=ru|--lang=en) FROSTLINE_LANG=${arg#*=} ;; esac
+done
+if [[ ${FROSTLINE_LANG:-} != ru && ${FROSTLINE_LANG:-} != en ]]; then
+    case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) FROSTLINE_LANG=ru ;; *) FROSTLINE_LANG=en ;; esac
+fi
+export FROSTLINE_LANG   # the Python helpers read it too
+
+# t "по-русски" "in English"
+t() { if [[ $FROSTLINE_LANG == ru ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+
 say()  { printf '\033[1;36m::\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31mОшибка:\033[0m %s\n' "$*" >&2; exit 1; }
+die()  { printf '\033[1;31m%s:\033[0m %s\n' "$(t "Ошибка" "Error")" "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 cfg()  { python3 "$REPO/tools/config.py" "$@"; }
 dbus() { have qdbus6 && qdbus6 "$@" >/dev/null 2>&1; }

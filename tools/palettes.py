@@ -5,7 +5,7 @@
   palettes.py firefox  dark|light|remove        userChrome.css in all profiles
   palettes.py telegram <night.tdesktop-theme>   <output .tdesktop-palette>
 """
-import colorsys, re, sys, zipfile
+import colorsys, os, re, sys, zipfile
 from pathlib import Path
 
 import generate as g
@@ -21,6 +21,12 @@ def rgb(s):
 
 def hexc(s):
     return "#%02x%02x%02x" % rgb(s)
+
+
+def t(ru, en):
+    """Message in the language chosen by lib/common.sh (or by the locale when run directly)."""
+    lang = os.environ.get("FROSTLINE_LANG") or os.environ.get("LANG", "")
+    return ru if lang.startswith("ru") else en
 
 
 def konsole(out):
@@ -99,7 +105,7 @@ def firefox(variant):
             edit(p / "user.js", JS_MARK,
                  f'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); {JS_MARK}', False)
         n += 1
-    print(f"Firefox: профилей обработано: {n}")
+    print(t(f"Firefox: профилей обработано: {n}", f"Firefox: profiles processed: {n}"))
 
 
 def telegram(source, out):
