@@ -30,7 +30,12 @@ GLASS = {  # преломление: сила, ширина кромки (×10px
 }
 
 
-def settings(variant, glass, floating):
+# Классы боковых панелей (Qt Widgets). Dolphin обслуживает сам Darkly.
+# Не нравится прозрачность в редакторах — уберите QDockWidget.
+SIDEBARS = "QDockWidget,Gwenview::SideBar,KateMDI::ToolView,Sidebar"   # Sidebar — Okular
+
+
+def settings(variant, glass, floating, sidebars=True):
     light = variant == "light"
     s, e, p, r, f = GLASS[glass]
     yn = lambda v: "true" if v else "false"
@@ -59,6 +64,8 @@ def settings(variant, glass, floating):
                 "RefractionRGBFringing": str(f), "RefractionMode": "0"},
         },
         "darklyrc": {
+            # отдельная группа: darkly-gtk читает только Common/Style/Windeco
+            "Frostline": {"SidebarClasses": SIDEBARS if sidebars else ""},
             "Common": {"CornerRadius": "8", "ShadowSize": "ShadowLarge", "ShadowStrength": "150",
                        "FloatingTitlebar": yn(floating), "OutlineCloseButton": "false"},
             "Style": {"MenuOpacity": "80", "MenuBarOpacity": "86", "ToolBarOpacity": "86",
@@ -108,8 +115,8 @@ def set_line(groups, group, key, line):
     groups[group] = lines
 
 
-def apply(variant, glass, floating):
-    for name, groups in settings(variant, glass, floating == "1").items():
+def apply(variant, glass, floating, sidebars="0"):
+    for name, groups in settings(variant, glass, floating == "1", sidebars == "1").items():
         ini = read_ini(CONF / name)
         for g, kv in groups.items():
             for k, v in kv.items():

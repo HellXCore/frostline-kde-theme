@@ -1,6 +1,6 @@
 pkgname=darkly-frostline
 pkgver=0.6.4
-pkgrel=1
+pkgrel=2
 pkgdesc="Darkly (Qt6 style, decoration, floating titlebar effect), pinned for Frostline"
 arch=(x86_64 aarch64)
 url="https://github.com/Bali10050/Darkly"
@@ -11,8 +11,14 @@ depends=(qt6-base qt6-declarative kcoreaddons kcmutils kcolorscheme kconfig kcon
 makedepends=(git cmake extra-cmake-modules)
 provides=(darkly)
 conflicts=(darkly darkly-bin darkly-git)
-source=("git+$url.git#commit=2b3cc997867da193b3df3fffc0598ceeca5b7841")
-sha256sums=(SKIP)
+source=("git+$url.git#commit=2b3cc997867da193b3df3fffc0598ceeca5b7841"
+        frostline-sidebars.patch)
+sha256sums=(SKIP SKIP)
+
+prepare() {
+    git -C Darkly apply --check "$srcdir/frostline-sidebars.patch"
+    git -C Darkly apply "$srcdir/frostline-sidebars.patch"
+}
 
 build() {
     cmake -B build -S Darkly -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \

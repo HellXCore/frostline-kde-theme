@@ -11,13 +11,14 @@ usage() { cat <<'H'
   --no-deps            не ставить пакеты (быстрая переустановка при разработке)
   --rebuild            пересобрать Better Blur DX и Darkly (после обновления KWin)
   --no-gtk             не трогать GTK
+  --no-sidebars        не делать боковые панели прозрачными и не заменять Darkly
   --firefox            оформить Firefox (userChrome.css во всех профилях)
   --telegram           собрать тёмную палитру для Telegram Desktop
   --yes                не спрашивать подтверждение «оставить изменения?»
 H
 }
 
-FIREFOX=0 TELEGRAM=0
+FIREFOX=0 TELEGRAM=0 SIDEBARS=1
 VARIANT=dark GLASS=subtle LAYOUT="" FLOATING=auto DEPS=1 REBUILD=0 GTK=1 YES=0
 for a in "$@"; do case $a in
     --light) VARIANT=light ;;
@@ -28,6 +29,7 @@ for a in "$@"; do case $a in
     --no-deps) DEPS=0 ;;
     --rebuild) REBUILD=1 ;;
     --no-gtk) GTK=0 ;;
+    --no-sidebars) SIDEBARS=0 ;;
     --firefox) FIREFOX=1 ;;
     --telegram) TELEGRAM=1 ;;
     --yes) YES=1 ;;
@@ -48,14 +50,18 @@ darkly_new_enough() {
     local p; p=$(darkly_pkg)
     [[ -n $p ]] && (( $(vercmp "$(pkg_ver "$p")" 0.6.4) >= 0 ))
 }
+# Darkly с нашим патчем боковых панелей: darkly-frostline 0.6.4-2 и новее
+darkly_patched() {
+    [[ $(darkly_pkg) == darkly-frostline ]] && (( $(vercmp "$(pkg_ver darkly-frostline)" 0.6.4-2) >= 0 ))
+}
 record() { grep -qxF "$1" "$STATE/installed-pkgs" 2>/dev/null || echo "$1" >>"$STATE/installed-pkgs"; }
 
 build_darkly() {
     local had; had=$(darkly_pkg)
     say "Собираю Darkly 0.6.4 (закреплённый коммит)"
     local dir="$CACHE/frostline/darkly"
-    mkdir -p "$dir"; cp "$REPO/pkg/darkly-frostline/PKGBUILD" "$dir/"
-    (cd "$dir" && makepkg -sfi --needed)
+    mkdir -p "$dir"; cp "$REPO"/pkg/darkly-frostline/{PKGBUILD,frostline-sidebars.patch} "$dir/"
+    (cd "$dir" && makepkg -Csfi)   # -C: чистые исходники, иначе патч не ляжет повторно
     [[ -n $had ]] || record darkly-frostline
 }
 
@@ -66,7 +72,7 @@ install_deps() {
     if [[ -z $(darkly_pkg) && -f $plugins/styles/darkly6.so ]]; then
         warn "Darkly собран вручную (не пакет): не трогаю. Чтобы управлял pacman, удалите его"
         warn "командой './install.sh remove' из репозитория Darkly и запустите установку снова."
-    elif ! darkly_new_enough || (( REBUILD )); then
+    elif ! darkly_new_enough || (( REBUILD )) || { (( SIDEBARS )) && ! darkly_patched; }; then
         build_darkly
     fi
     local blur_pkg=0
@@ -102,6 +108,11 @@ if [[ $FLOATING == auto ]]; then
         warn "Открепление titlebar выключено: нужен пакет Darkly ≥ 0.6.4 (в старых есть падения KWin)."
         warn "Запустите без --no-deps или включите вручную флагом --floating."
     fi
+fi
+
+if (( SIDEBARS )) && ! darkly_patched; then
+    SIDEBARS=0
+    warn "Боковые панели останутся непрозрачными: нужен пакет darkly-frostline (запуск без --no-deps)."
 fi
 
 # ─── бэкап ──────────────────────────────────────────────────────────────────
@@ -146,7 +157,7 @@ flush_cache
 SCHEME=FrostlineDark CURSOR=Bibata-Modern-Ice
 [[ $VARIANT == light ]] && SCHEME=FrostlineLight CURSOR=Bibata-Modern-Classic
 # darklyrc пишем до применения стиля, чтобы приложения сразу прочитали его
-cfg apply "$VARIANT" "$GLASS" "$FLOATING"
+cfg apply "$VARIANT" "$GLASS" "$FLOATING" "$SIDEBARS"
 plasma-apply-lookandfeel -a "org.frostline.$VARIANT"
 # apply-* ничего не делают, если имя не изменилось, поэтому сначала переключаем
 plasma-apply-colorscheme BreezeClassic >/dev/null 2>&1 || true
@@ -154,7 +165,7 @@ plasma-apply-colorscheme "$SCHEME"
 plasma-apply-desktoptheme default >/dev/null 2>&1 || true
 plasma-apply-desktoptheme frostline
 plasma-apply-cursortheme "$CURSOR" || warn "курсор $CURSOR не найден"
-cfg apply "$VARIANT" "$GLASS" "$FLOATING"
+cfg apply "$VARIANT" "$GLASS" "$FLOATING" "$SIDEBARS"
 sync_effects
 dbus org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect better_blur_dx || true
 

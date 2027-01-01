@@ -1,0 +1,221 @@
+diff --git a/kstyle/darklyblurhelper.cpp b/kstyle/darklyblurhelper.cpp
+index f3d47aa..661f2ba 100644
+--- a/kstyle/darklyblurhelper.cpp
++++ b/kstyle/darklyblurhelper.cpp
+@@ -341,6 +341,17 @@ QRegion BlurHelper::blurRegion(QWidget *widget) const
+             region += blurTabWidgetRegion(widget);
+         }
+ 
++        // Frostline: боковые панели вне Dolphin
++        const auto frostlineChildren = widget->findChildren<QWidget *>();
++        for (QWidget *sb : frostlineChildren) {
++            if (sb->isVisible() && !sb->isWindow() && sb->property("frostlineSidebar").toBool()) {
++                const QRect rect(sb->mapTo(widget, QPoint(0, 0)), sb->size());
++                const bool bottom = rect.bottom() >= widget->rect().bottom();
++                region += roundedRegion(rect, StyleConfigData::cornerRadius(), false, false,
++                                        bottom && rect.left() <= 0, bottom && rect.right() >= widget->rect().right());
++            }
++        }
++
+         // settings
+ 
+         region += blurSettingsDialogRegion(widget);
+diff --git a/kstyle/darklystyle.cpp b/kstyle/darklystyle.cpp
+index fa688a5..831a932 100644
+--- a/kstyle/darklystyle.cpp
++++ b/kstyle/darklystyle.cpp
+@@ -18,6 +18,7 @@
+  *************************************************************************/
+ 
+ #include "darklystyle.h"
++#include "frostlinesidebars.h"
+ #include "darklywindowalpha.h"
+ 
+ #include "darkly.h"
+@@ -196,6 +197,7 @@ Style::Style()
+     , _animations(new Animations(this))
+     , _mnemonics(new Mnemonics(this))
+     , _blurHelper(new BlurHelper(this))
++    , _frostlineSidebars(new FrostlineSidebars(this))
+     , _windowManager(new WindowManager(this))
+     , _frameShadowFactory(new FrameShadowFactory(this))
+     , _mdiWindowShadowFactory(new MdiWindowShadowFactory(this))
+@@ -1063,6 +1065,8 @@ void Style::polish(QWidget *widget)
+     }
+ 
+     // base class polishing
++    _frostlineSidebars->polish(widget);
++
+     ParentStyleClass::polish(widget);
+ }
+ 
+@@ -1454,6 +1458,8 @@ void Style::updateViewportBackground(QAbstractScrollArea *scrollArea) const
+ //_______________________________________________________________
+ void Style::unpolish(QWidget *widget)
+ {
++    _frostlineSidebars->unpolish(widget);
++
+     // register widget to animations
+     _animations->unregisterWidget(widget);
+     _frameShadowFactory->unregisterWidget(widget);
+@@ -3033,6 +3039,11 @@ void Style::loadConfiguration()
+     // load helper configuration
+     _helper->loadConfig();
+ 
++    _frostlineSidebars->updateBlur = [this](QWidget *window) {
++        _blurHelper->forceUpdate(window);
++    };
++    _frostlineSidebars->load();
++
+     // translucent bars need translucent windows, which must be known before the first one is created. Konsole handles this on its own
+     _isBarsOpaque = !_isKonsole
+         && (StyleConfigData::toolBarOpacity() < 100 || StyleConfigData::menuBarOpacity() < 100 || StyleConfigData::tabBarOpacity() < 100
+diff --git a/kstyle/darklystyle.h b/kstyle/darklystyle.h
+index 88443aa..ad18404 100644
+--- a/kstyle/darklystyle.h
++++ b/kstyle/darklystyle.h
+@@ -62,6 +62,7 @@ class SplitterFactory;
+ class WidgetExplorer;
+ class WindowManager;
+ class BlurHelper;
++class FrostlineSidebars;
+ class ToolsAreaManager;
+ 
+ //* convenience typedef for base class
+@@ -587,6 +588,7 @@ private:
+ 
+     //* blur helper
+     BlurHelper *_blurHelper = nullptr;
++    FrostlineSidebars *_frostlineSidebars = nullptr;
+ 
+     //* window manager
+     WindowManager *_windowManager = nullptr;
+diff --git a/kstyle/frostlinesidebars.h b/kstyle/frostlinesidebars.h
+new file mode 100644
+index 0000000..d673baa
+--- /dev/null
++++ b/kstyle/frostlinesidebars.h
+@@ -0,0 +1,123 @@
++// Frostline: acrylic-боковые панели вне Dolphin.
++// Список классов берётся из darklyrc: [Frostline] SidebarClasses=...
++// Пустой список (значение по умолчанию) полностью выключает этот код.
++#pragma once
++
++#include "darklystyleconfigdata.h"
++
++#include <KConfigGroup>
++
++#include <QAbstractScrollArea>
++#include <QCoreApplication>
++#include <QEvent>
++#include <QPainter>
++#include <QPointer>
++#include <QStringList>
++#include <QWidget>
++
++namespace Darkly
++{
++inline constexpr char FrostlineSidebar[] = "frostlineSidebar";
++
++class FrostlineSidebars : public QObject
++{
++public:
++    using QObject::QObject;
++    std::function<void(QWidget *)> updateBlur;
++
++    void load()
++    {
++        _classes.clear();
++        // у Dolphin своя реализация
++        if (QCoreApplication::applicationName() != QLatin1String("dolphin")) {
++            const auto group = StyleConfigData::self()->sharedConfig()->group(QStringLiteral("Frostline"));
++            _classes = group.readEntry("SidebarClasses", QStringList());
++        }
++    }
++
++    void polish(QWidget *widget)
++    {
++        if (_classes.isEmpty() || !widget || widget->isWindow())
++            return;
++
++        for (const QString &name : std::as_const(_classes)) {
++            if (widget->inherits(name.toLatin1().constData())) {
++                widget->setProperty(FrostlineSidebar, true);
++                widget->setAutoFillBackground(false);
++                widget->installEventFilter(this);
++                // дети могли быть отполированы раньше родителя
++                const auto children = widget->findChildren<QWidget *>();
++                for (QWidget *child : children)
++                    clearBackground(child);
++                return;
++            }
++        }
++
++        for (QWidget *p = widget->parentWidget(); p && !p->isWindow(); p = p->parentWidget()) {
++            if (p->property(FrostlineSidebar).toBool()) {
++                clearBackground(widget);
++                return;
++            }
++        }
++    }
++
++    void unpolish(QWidget *widget)
++    {
++        if (widget && widget->property(FrostlineSidebar).toBool()) {
++            widget->removeEventFilter(this);
++            widget->setProperty(FrostlineSidebar, QVariant());
++        }
++    }
++
++    bool eventFilter(QObject *object, QEvent *event) override
++    {
++        auto widget = static_cast<QWidget *>(object);
++        QWidget *window = widget->window();
++        if (widget == window || !window->testAttribute(Qt::WA_TranslucentBackground))
++            return false;
++
++        switch (event->type()) {
++        case QEvent::Paint: {
++            QPainter painter(widget);
++            QColor color = widget->palette().color(QPalette::Window);
++            color.setAlphaF(qBound(0, StyleConfigData::dolphinSidebarOpacity(), 100) / 100.0);
++            // Source: прорезаем уже нарисованный непрозрачный фон окна
++            painter.setCompositionMode(QPainter::CompositionMode_Source);
++            painter.fillRect(widget->rect(), color);
++            break;
++        }
++        case QEvent::Show:
++        case QEvent::Hide:
++        case QEvent::Move:
++        case QEvent::Resize:
++            if (updateBlur)
++                updateBlur(window);
++            break;
++        default:
++            break;
++        }
++        return false;
++    }
++
++private:
++    static void clearBackground(QWidget *widget)
++    {
++        if (widget->isWindow() || widget->inherits("QLineEdit") || widget->inherits("QComboBox") || widget->inherits("QAbstractSpinBox"))
++            return;
++        widget->setAutoFillBackground(false);
++        if (auto area = qobject_cast<QAbstractScrollArea *>(widget)) {
++            // рамка и фон списка иначе закрашивают панель непрозрачным цветом
++            area->setFrameShape(QFrame::NoFrame);
++            QPalette palette = area->palette();
++            palette.setColor(QPalette::Base, Qt::transparent);
++            palette.setColor(QPalette::AlternateBase, Qt::transparent);
++            area->setPalette(palette);
++            if (area->viewport())
++                area->viewport()->setAutoFillBackground(false);
++        }
++    }
++
++    QStringList _classes;
++};
++
++}
