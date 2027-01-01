@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Генератор темы Frostline: цветовые схемы, стиль Plasma, пакеты look-and-feel.
+"""Frostline theme generator: color schemes, Plasma style, look-and-feel packages.
 
-Всё, что имеет смысл крутить, лежит в блоке «ТОКЕНЫ». После правки:
+Everything worth configuring is located in the "TOKENS" block. After making changes:
     ./install.sh --no-deps
 """
 import json, sys
 from pathlib import Path
 
 # ─── ТОКЕНЫ ──────────────────────────────────────────────────────────────────
-ACCENT = "92,170,214"                       # «ледниковый» голубой
-WINDOW_ALPHA = {"active": 219, "inactive": 240}   # titlebar/toolbar окон, 0..255
-# Ровно два радиуса. Крупный — поверхности (равен радиусу окна Darkly: CornerRadius 8 × 2),
-# малый — всё, что лежит внутри них, и подсказки.
+ACCENT = "92,170,214"                               # "glacial" blue
+WINDOW_ALPHA = {"active": 219, "inactive": 240}     # window title bars/toolbars, 0..255
+# Two radii. A large one for surfaces (equal to the radius of the Darkly window: CornerRadius 8 × 2),
+# and a small one for everything contained within them, as well as for tooltips.
 SURFACE, ELEMENT = 16, 8
 RADIUS = {"surface": SURFACE, "element": ELEMENT,
           "panel": SURFACE, "dialog": SURFACE, "widget": SURFACE, "tooltip": ELEMENT}
-# плотность матового стекла в оболочке: чем меньше, тем сильнее видно преломление
+# density of the frosted glass in the shell: the lower it is, the more pronounced the refraction becomes
 FILL = {"panel": .68, "dialog": .74, "tooltip": .82, "widget": .78, "solid": .97}
 RIM = {"top": .24, "side": .11, "bottom": .07}    # световая кромка 1px
 
@@ -58,7 +58,7 @@ ForegroundVisited={"105,80,150" if light else "172,150,214"}
         group("View", s["view"], s["alt"]),
         group("Window", s["window"], s["alt"]),
     ]
-    # [Colors:Header] намеренно нет: тогда и KWin, и Darkly берут прозрачность из [WM].
+    # [Colors:Header] Intentionally not: in that case, both KWin and Darkly take the transparency setting from [WM].
     return f"""[ColorEffects:Disabled]
 Color=56,56,56
 ColorAmount=0
@@ -110,8 +110,8 @@ def bg(d, op):
 
 
 def rim(d, op):
-    # Кромка — заливка, а не stroke: Qt прибавляет обводку к размерам элемента,
-    # и KSvg получает 14.5px вместо 14px, отчего части рамки наезжают друг на друга.
+    # The border is implemented as a fill, not a stroke: Qt adds the stroke width to the element's dimensions,
+    # resulting in 14.5px instead of 14px for KSvg, which causes parts of the border to overlap.
     return f'<path class="ColorScheme-Text" fill="currentColor" fill-opacity="{op}" d="{d}"/>'
 
 
@@ -120,7 +120,7 @@ def rect(x, y, w, h):
 
 
 def frame(prefix, oy, R, op, mask=False, edge=True, C=32):
-    """Девять элементов матовой панели. op — плотность заливки."""
+    """Nine elements of a matte panel. op — fill density."""
     o, out = 0, []
     L = R + C
     paint = (lambda d: f'<path fill="#000" d="{d}"/>') if mask else (lambda d: bg(d, op))
@@ -159,7 +159,7 @@ def frame(prefix, oy, R, op, mask=False, edge=True, C=32):
 
 
 def shadow(oy, R, S, strength, C=32):
-    """Мягкая тень вокруг рамки (префикс shadow-)."""
+    """Soft shadow around the frame (shadow- prefix)."""
     X, Y, T = 400, oy, R + S
     defs, out = [], []
     stops = (f'<stop offset="0" stop-opacity="{strength}"/>'
@@ -185,7 +185,7 @@ def shadow(oy, R, S, strength, C=32):
     radial(0, X+T, Y+T); radial(1, X+far, Y+T); radial(2, X+far, Y+far); radial(3, X+T, Y+far)
     lin(4, 0, Y+S, 0, Y); lin(5, 0, Y+far+R, 0, Y+far+T)
     lin(6, X+S, 0, X, 0); lin(7, X+far+R, 0, X+far+T, 0)
-    # углы: квадрат минус внутренняя скруглённая четверть
+    # corners: square minus an inner rounded quarter
     el("topleft", f"M{X},{Y}h{T}v{S}a{R},{R} 0 0 0 {-R},{R}h{-S}z", 0)
     el("topright", f"M{X+far+T},{Y}v{T}h{-S}a{R},{R} 0 0 0 {-R},{-R}v{-S}z", 1)
     el("bottomright", f"M{X+far+T},{Y+far+T}h{-T}v{-S}a{R},{R} 0 0 0 {R},{-R}h{S}z", 2)
@@ -219,8 +219,8 @@ def svg(R, op, margin, sh_size=0, sh_alpha=0.0):
 
 def viewitem():
     """Выделение и наведение в меню и списках: малый радиус, та же 1px кромка, один акцент."""
-    R, C, M = ELEMENT, 32, 6   # M — отступы как у Darkly, чтобы не поехала вёрстка
-    looks = {  # префикс: (цвет, заливка, кромка)
+    R, C, M = ELEMENT, 32, 6   # M — use the same indentation as in Darkly, so the layout doesn't break
+    looks = {  # prefix: (color, fill, edge)
         "normal": ("Text", 0, 0),
         "hover": ("Text", .08, .08),
         "selected": ("Highlight", .24, .55),
@@ -267,7 +267,7 @@ def write(path, text):
 def plasma_style(root):
     d = root / "plasma/desktoptheme/frostline"
     parts = {
-        # файл: (радиус, плотность, отступ, размер тени, сила тени)
+        # file: (radius, density, offset, shadow size, shadow strength)
         "widgets/panel-background": ("panel", "panel", 4, 18, .30),
         "dialogs/background": ("dialog", "dialog", 8, 28, .38),
         "widgets/tooltip": ("tooltip", "tooltip", 8, 14, .30),
@@ -279,7 +279,7 @@ def plasma_style(root):
     write(d / "widgets/viewitem.svg", viewitem())
     write(d / "metadata.json", json.dumps({"KPlugin": {
         "Id": "frostline", "Name": "Frostline", "Version": "0.2.0", "License": "GPL-2.0-or-later",
-        "Description": "Матовое стекло со световой кромкой поверх Darkly"},
+        "Description": "Frosted glass with an illuminated edge on top Darkly"},
         "X-Plasma-API-Minimum-Version": "6.0"}, ensure_ascii=False, indent=2))
     write(d / "plasmarc", """[Settings]
 FallbackTheme=darkly
@@ -303,7 +303,7 @@ def look_and_feel(root, s):
                     "License": "GPL-2.0-or-later",
                     "Description": "Acrylic-стекло: Darkly + Better Blur DX + Bibata"},
         "X-Plasma-APIVersion": "2"}, ensure_ascii=False, indent=2))
-    # Файла contents/layouts нет намеренно: тема физически не может тронуть панели.
+    # The `contents/layouts` file is intentionally absent: a theme cannot physically affect the panels.
     write(d / "contents/defaults", f"""[kdeglobals][KDE]
 widgetStyle=Darkly
 

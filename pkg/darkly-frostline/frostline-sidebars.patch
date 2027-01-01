@@ -6,7 +6,7 @@ index f3d47aa..661f2ba 100644
              region += blurTabWidgetRegion(widget);
          }
  
-+        // Frostline: боковые панели вне Dolphin
++        // Frostline: side panels outside of Dolphin
 +        const auto frostlineChildren = widget->findChildren<QWidget *>();
 +        for (QWidget *sb : frostlineChildren) {
 +            if (sb->isVisible() && !sb->isWindow() && sb->property("frostlineSidebar").toBool()) {
@@ -96,9 +96,9 @@ index 0000000..d673baa
 --- /dev/null
 +++ b/kstyle/frostlinesidebars.h
 @@ -0,0 +1,123 @@
-+// Frostline: acrylic-боковые панели вне Dolphin.
-+// Список классов берётся из darklyrc: [Frostline] SidebarClasses=...
-+// Пустой список (значение по умолчанию) полностью выключает этот код.
++// Frostline: acrylic side panels for the Dolphin.
++// The list of classes is taken from darklyrc: [Frostline] SidebarClasses=...
++// An empty list (the default value) completely disables this code.
 +#pragma once
 +
 +#include "darklystyleconfigdata.h"
@@ -126,7 +126,7 @@ index 0000000..d673baa
 +    void load()
 +    {
 +        _classes.clear();
-+        // у Dolphin своя реализация
++        // Dolphin has its own implementation
 +        if (QCoreApplication::applicationName() != QLatin1String("dolphin")) {
 +            const auto group = StyleConfigData::self()->sharedConfig()->group(QStringLiteral("Frostline"));
 +            _classes = group.readEntry("SidebarClasses", QStringList());
@@ -143,7 +143,7 @@ index 0000000..d673baa
 +                widget->setProperty(FrostlineSidebar, true);
 +                widget->setAutoFillBackground(false);
 +                widget->installEventFilter(this);
-+                // дети могли быть отполированы раньше родителя
++                // The children could have been polished before the parent.
 +                const auto children = widget->findChildren<QWidget *>();
 +                for (QWidget *child : children)
 +                    clearBackground(child);
@@ -179,7 +179,7 @@ index 0000000..d673baa
 +            QPainter painter(widget);
 +            QColor color = widget->palette().color(QPalette::Window);
 +            color.setAlphaF(qBound(0, StyleConfigData::dolphinSidebarOpacity(), 100) / 100.0);
-+            // Source: прорезаем уже нарисованный непрозрачный фон окна
++            // Source: we cut through the already-drawn opaque window background
 +            painter.setCompositionMode(QPainter::CompositionMode_Source);
 +            painter.fillRect(widget->rect(), color);
 +            break;
@@ -204,7 +204,7 @@ index 0000000..d673baa
 +            return;
 +        widget->setAutoFillBackground(false);
 +        if (auto area = qobject_cast<QAbstractScrollArea *>(widget)) {
-+            // рамка и фон списка иначе закрашивают панель непрозрачным цветом
++            // the list border and background otherwise fill the panel with an opaque color
 +            area->setFrameShape(QFrame::NoFrame);
 +            QPalette palette = area->palette();
 +            palette.setColor(QPalette::Base, Qt::transparent);

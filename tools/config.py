@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Бэкап, точечная правка и восстановление конфигов KDE/GTK. Работает и из TTY."""
+"""Backup, targeted editing, and restoration of KDE/GTK configs. Also works from a TTY."""
 import os, shutil, sys
 from pathlib import Path
 
@@ -7,7 +7,7 @@ HOME = Path.home()
 CONF = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 
-TRACKED = {  # всё, что попадает в бэкап
+TRACKED = {  # everything that ends up in the backup
     **{f"config/{n}": CONF / n for n in (
         "kdeglobals", "kwinrc", "plasmarc", "plasmashellrc", "kcminputrc", "darklyrc",
         "ksplashrc", "gtkrc", "gtkrc-2.0", "plasma-org.kde.plasma.desktop-appletsrc",
@@ -23,15 +23,15 @@ TRACKED = {  # всё, что попадает в бэкап
 LAYOUT = {"config/plasma-org.kde.plasma.desktop-appletsrc", "config/plasmashellrc"}
 
 B = "Effect-better-blur-dx"
-GLASS = {  # преломление: сила, ширина кромки (×10px), профиль, радиус, дисперсия
+GLASS = {  # refraction: strength, edge width (×10px), profile, radius, dispersion
     "off": (0, 2, 6, 13, 0),
     "subtle": (8, 2, 6, 13, 4),
     "strong": (18, 3, 6, 13, 9),
 }
 
 
-# Классы боковых панелей (Qt Widgets). Dolphin обслуживает сам Darkly.
-# Не нравится прозрачность в редакторах — уберите QDockWidget.
+# Sidebar classes (Qt Widgets). Dolphin handles Darkly itself.
+# If you don't like the transparency in editors, remove QDockWidget.
 SIDEBARS = "QDockWidget,Gwenview::SideBar,KateMDI::ToolView,Sidebar"   # Sidebar — Okular
 
 
@@ -56,15 +56,15 @@ def settings(variant, glass, floating, sidebars=True):
             B: {"BlurStrength": "11", "NoiseStrength": "6", "Brightness": "100",
                 "Saturation": "135", "Contrast": "100", "ForceContrastParams": "true",
                 "WindowClasses": "", "BlurMatching": "true", "BlurNonMatching": "false",
-                # Darkly и Plasma сами запрашивают размытие нужной формы;
-                # принудительное даёт прямоугольные ореолы вокруг меню и titlebar.
+                # Darkly and Plasma request the appropriate blur shape themselves;
+                # forcing it results in rectangular halos around menus and title bars.
                 "BlurDecorations": "false", "BlurMenus": "false", "BlurDocks": "false",
                 "RefractionStrength": str(s), "RefractionEdgeSize": str(e),
                 "RefractionNormalPow": str(p), "RefractionCornerRadius": str(r),
                 "RefractionRGBFringing": str(f), "RefractionMode": "0"},
         },
         "darklyrc": {
-            # отдельная группа: darkly-gtk читает только Common/Style/Windeco
+            # separate group: darkly-gtk reads only Common/Style/Windeco
             "Frostline": {"SidebarClasses": SIDEBARS if sidebars else ""},
             "Common": {"CornerRadius": "8", "ShadowSize": "ShadowLarge", "ShadowStrength": "150",
                        "FloatingTitlebar": yn(floating), "OutlineCloseButton": "false"},
@@ -79,7 +79,7 @@ def settings(variant, glass, floating, sidebars=True):
     }
 
 
-# ─── ini в формате KConfig: правим только нужные строки ──────────────────────
+# ─── ini in KConfig format: editing only the necessary lines ──────────────────────
 def read_ini(path):
     groups, cur = {"": []}, ""
     if path.is_file():
@@ -120,7 +120,7 @@ def apply(variant, glass, floating, sidebars="0"):
         ini = read_ini(CONF / name)
         for g, kv in groups.items():
             for k, v in kv.items():
-                # пустые значения не пишем: на них ломается сборка darkly-gtk
+                # do not include empty values: they cause the darkly-gtk build to fail
                 set_line(ini, f"[{g}]", k, f"{k}={v}" if v else None)
         if name == "kwinrc":
             set_line(ini, f"[{B}]", "WindowClasses", "WindowClasses=")
@@ -128,7 +128,7 @@ def apply(variant, glass, floating, sidebars="0"):
 
 
 def gtk_fix(variant):
-    """GTK-приложения не просят размытие: их заголовки должны остаться непрозрачными."""
+    """GTK applications do not request blurring: their title bars are intended to remain opaque."""
     bg, fg = ("#eceff4", "#1c1f26") if variant == "light" else ("#1c1e24", "#eceff4")
     mark = "/* frostline */"
     block = mark + "".join(
@@ -144,7 +144,7 @@ def gtk_fix(variant):
         css.write_text(old.split(mark)[0].rstrip("\n") + "\n" + block)
 
 
-# ─── бэкап и восстановление ──────────────────────────────────────────────────
+# ─── backup and recovery ──────────────────────────────────────────────────────
 def remove(p):
     if p.is_symlink() or p.is_file():
         p.unlink()
@@ -186,11 +186,11 @@ def restore_full(src, with_layout):
         if exists(saved):
             copy(saved, path)
         else:
-            remove(path)  # до установки этого файла не было
+            remove(path)  # this file did not exist before the installation
 
 
 def restore_managed(src, with_layout):
-    """Для uninstall: возвращаем только наши ключи, чужие изменения не трогаем."""
+    """Для uninstall: We return only our own keys; we do not touch changes made by others."""
     src = Path(src)
     if not (src / "complete").exists():
         sys.exit(f"Исходный бэкап не найден: {src}")
@@ -202,7 +202,7 @@ def restore_managed(src, with_layout):
             for k in kv:
                 line = next((l for l in old.get(f"[{g}]", []) if key_of(l) == k), None)
                 set_line(new, f"[{g}]", k, line)
-        if name == "kdeglobals":  # цвета, записанные plasma-apply-colorscheme
+        if name == "kdeglobals":  # colors saved by plasma-apply-colorscheme
             for g in set(old) | set(new):
                 if g.startswith(("[Colors:", "[ColorEffects:", "[WM]")):
                     new[g] = old.get(g, [])

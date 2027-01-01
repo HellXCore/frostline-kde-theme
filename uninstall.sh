@@ -17,7 +17,7 @@ LAYOUT=0; [[ -f $STATE/layout-changed ]] && LAYOUT=1
 say "Возвращаю настройки"
 cfg restore-managed "$STATE/original" "$LAYOUT"
 
-# переприменяем прежние темы, чтобы сеанс обновился на лету
+# re-apply the previous themes so that the session updates on the fly
 if in_plasma; then
     old=$(kreadconfig6 --file plasmarc --group Theme --key name --default default)
     plasma-apply-desktoptheme breeze-dark >/dev/null 2>&1 || true
@@ -46,7 +46,7 @@ if (( PURGE )) && [[ -s $STATE/installed-pkgs ]]; then
     if sudo pacman -Rns "${pkgs[@]}"; then rm "$STATE/installed-pkgs"; fi
 fi
 
-# следующая установка снимет свежий «original»
+# the next installation will capture a fresh "original"
 mv "$STATE/original" "$STATE/backups/original-$(date +%Y%m%d-%H%M%S)"
 rm -f "$STATE/layout-changed"
 say "Удалено. Бэкапы оставлены в $STATE/backups. Перезайдите в сеанс."

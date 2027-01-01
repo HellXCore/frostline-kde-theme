@@ -50,7 +50,7 @@ darkly_new_enough() {
     local p; p=$(darkly_pkg)
     [[ -n $p ]] && (( $(vercmp "$(pkg_ver "$p")" 0.6.4) >= 0 ))
 }
-# Darkly с нашим патчем боковых панелей: darkly-frostline 0.6.4-2 и новее
+# Darkly with our side panel patch: darkly-frostline 0.6.4-2 or newer
 darkly_patched() {
     [[ $(darkly_pkg) == darkly-frostline ]] && (( $(vercmp "$(pkg_ver darkly-frostline)" 0.6.4-2) >= 0 ))
 }
@@ -61,7 +61,7 @@ build_darkly() {
     say "Собираю Darkly 0.6.4 (закреплённый коммит)"
     local dir="$CACHE/frostline/darkly"
     mkdir -p "$dir"; cp "$REPO"/pkg/darkly-frostline/{PKGBUILD,frostline-sidebars.patch} "$dir/"
-    (cd "$dir" && makepkg -Csfi)   # -C: чистые исходники, иначе патч не ляжет повторно
+    (cd "$dir" && makepkg -Csfi)   # -C: clean source files; otherwise, the patch won't apply a second time
     [[ -n $had ]] || record darkly-frostline
 }
 
@@ -115,7 +115,7 @@ if (( SIDEBARS )) && ! darkly_patched; then
     warn "Боковые панели останутся непрозрачными: нужен пакет darkly-frostline (запуск без --no-deps)."
 fi
 
-# ─── бэкап ──────────────────────────────────────────────────────────────────
+# ─── backup ──────────────────────────────────────────────────────────────────
 BACKUP="$STATE/backups/$(date +%Y%m%d-%H%M%S-%N)"
 say "Бэкап: $BACKUP"
 cfg backup "$BACKUP"
@@ -130,7 +130,7 @@ qdbus6 org.kde.KWin /KWin reconfigure 2>/dev/null
 systemctl --user start plasma-plasmashell.service 2>/dev/null
 R
 chmod +x "$BACKUP/restore.sh"
-# «original» — состояние до самой первой установки, по нему работает uninstall
+# «original» — the state prior to the very first installation; the uninstall process operates based on it
 [[ -f $STATE/original/complete ]] || { rm -rf "$STATE/original"; cp -a "$BACKUP" "$STATE/original"; }
 
 rollback() {
@@ -144,7 +144,7 @@ rollback() {
 }
 trap rollback ERR INT TERM
 
-# ─── установка ──────────────────────────────────────────────────────────────
+# ─── install ─────────────────────────────────────────────────────────────────
 say "Генерирую и устанавливаю тему"
 rm -rf "$REPO/build"
 python3 "$REPO/tools/generate.py" "$REPO/build"
@@ -156,10 +156,10 @@ flush_cache
 
 SCHEME=FrostlineDark CURSOR=Bibata-Modern-Ice
 [[ $VARIANT == light ]] && SCHEME=FrostlineLight CURSOR=Bibata-Modern-Classic
-# darklyrc пишем до применения стиля, чтобы приложения сразу прочитали его
+# darklyrc We write this before applying the style, so that applications can read it immediately.
 cfg apply "$VARIANT" "$GLASS" "$FLOATING" "$SIDEBARS"
 plasma-apply-lookandfeel -a "org.frostline.$VARIANT"
-# apply-* ничего не делают, если имя не изменилось, поэтому сначала переключаем
+# apply-* Nothing happens if the name hasn't changed, so we switch it first.
 plasma-apply-colorscheme BreezeClassic >/dev/null 2>&1 || true
 plasma-apply-colorscheme "$SCHEME"
 plasma-apply-desktoptheme default >/dev/null 2>&1 || true
@@ -193,7 +193,7 @@ fi
 
 shell_stop; shell_start
 
-# ─── подтверждение ──────────────────────────────────────────────────────────
+# ─── confirmation ──────────────────────────────────────────────────────────
 if (( ! YES )) && [[ -t 0 ]]; then
     ok=""
     read -r -t 60 -p "Оставить изменения? [y/N] (через 60 с — откат) " ok || echo
@@ -201,8 +201,8 @@ if (( ! YES )) && [[ -t 0 ]]; then
 fi
 trap - ERR INT TERM
 
-# Сторонние программы — только после подтверждения: откатывать здесь нечего.
-# Сбой тут не должен отменять установку самой темы.
+# Third-party programs — only after confirmation: there’s nothing to roll back here.
+# A failure here should not prevent the theme itself from being installed.
 if (( FIREFOX )); then
     python3 "$REPO/tools/palettes.py" firefox "$VARIANT" && say "Перезапустите Firefox" ||
         warn "Firefox оформить не удалось"

@@ -24,19 +24,19 @@ shell_start() {
     return 0
 }
 
-flush_cache() {   # без этого Plasma показывает старые SVG
+flush_cache() {   # Clearing the theme cache. Without this, Plasma displays old SVGs.
     rm -f "$CACHE"/plasma_theme_frostline*.kcache "$CACHE"/plasma-svgelements* 2>/dev/null || true
     have kbuildsycoca6 && kbuildsycoca6 >/dev/null 2>&1 || true
 }
 
-# Выгрузить и загрузить эффекты согласно тому, что сейчас записано в kwinrc
+# Unload and load effects according to what is currently recorded in kwinrc
 sync_effects() {
     in_plasma || return 0
     local e on
     for e in blur contrast forceblur glass better_blur_dx floatingTitlebar; do
         on=$(kreadconfig6 --file kwinrc --group Plugins --key "${e}Enabled" --default unset)
         dbus org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$e" || true
-        # unset = значение по умолчанию: blur, contrast и floatingTitlebar включены
+        # unset = default setting: blur, contrast, and floatingTitlebar are enabled
         if [[ $on == true || ( $on == unset && $e =~ ^(blur|contrast|floatingTitlebar)$ ) ]]; then
             dbus org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect "$e" || true
         fi

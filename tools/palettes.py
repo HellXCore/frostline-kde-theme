@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Темы сторонних программ из той же палитры, что и Plasma (tools/generate.py).
+"""Themes for third-party applications that use the same palette as Plasma (tools/generate.py).
 
-  palettes.py konsole  <каталог>            схемы Konsole
-  palettes.py firefox  dark|light|remove    userChrome.css во всех профилях
-  palettes.py telegram <night.tdesktop-theme> <выходной .tdesktop-palette>
+  palettes.py konsole  <dir>                    Konsole color schemes
+  palettes.py firefox  dark|light|remove        userChrome.css in all profiles
+  palettes.py telegram <night.tdesktop-theme>   <output .tdesktop-palette>
 """
 import colorsys, re, sys, zipfile
 from pathlib import Path
@@ -31,7 +31,6 @@ def konsole(out):
                 ["60,65,76", "240,108,118", "92,200,140", "240,190,100", g.ACCENT, "190,150,230", "80,200,205", "200,206,218"])
         sec = [("Background", s["view"]), ("Foreground", s["text"])] + [(f"Color{i}", c) for i, c in enumerate(ansi)]
         text = "".join(f"[{n}{suffix}]\nColor={c}\n\n" for n, c in sec for suffix in ("", "Intense", "Faint"))
-        # терминал — это содержимое, поэтому непрозрачен
         text += f"[General]\nDescription={s['name']}\nOpacity=1\n"
         g.write(Path(out) / f"{s['id']}.colorscheme", text)
 
@@ -71,7 +70,7 @@ def profiles():
 
 
 def edit(path, mark, line, first):
-    """Добавляет или убирает (line=None) нашу строку, не трогая остальное."""
+    """Adds or removes (line=None) our string, without affecting the rest."""
     old = path.read_text(encoding="utf-8", errors="surrogateescape") if path.exists() else ""
     lines = [l for l in old.splitlines() if mark not in l]
     if line:
@@ -95,7 +94,7 @@ def firefox(variant):
         else:
             chrome.mkdir(exist_ok=True)
             (chrome / "frostline.css").write_text(firefox_css(variant))
-            # @import действует только в начале файла
+            # @import only works at the beginning of a file
             edit(chrome / "userChrome.css", MARK, f'@import url("frostline.css"); {MARK}', True)
             edit(p / "user.js", JS_MARK,
                  f'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); {JS_MARK}', False)
@@ -104,7 +103,7 @@ def firefox(variant):
 
 
 def telegram(source, out):
-    """Берём родную ночную тему Telegram и перекрашиваем синие тона в нашу палитру."""
+    """We take Telegram’s native night theme and recolor the blue tones to match our own palette."""
     with zipfile.ZipFile(source) as z:
         text = z.read("colors.tdesktop-theme").decode()
     s = g.SCHEMES["dark"]
@@ -117,8 +116,8 @@ def telegram(source, out):
         r, gr, b = (int(raw[i:i + 2], 16) / 255 for i in (0, 2, 4))
         h, l, sat = colorsys.rgb_to_hls(r, gr, b)
         if not 0.52 <= h <= 0.66 or sat < 0.05 or l > 0.8:
-            return m[0]  # белый, красный, зелёный и т. п. оставляем
-        if l <= 0.55 and (l < 0.27 or sat < 0.3):  # нейтральные фоны и приглушённый текст
+            return m[0]  # we keep white, red, green, etc.
+        if l <= 0.55 and (l < 0.27 or sat < 0.3):  # neutral backgrounds and subdued text
             hi = next((i for i, (x, _) in enumerate(ramp) if x >= l), len(ramp) - 1)
             lo = max(hi - 1, 0)
             (x0, c0), (x1, c1) = ramp[lo], ramp[hi]
