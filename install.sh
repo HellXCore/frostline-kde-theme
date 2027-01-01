@@ -11,10 +11,13 @@ usage() { cat <<'H'
   --no-deps            не ставить пакеты (быстрая переустановка при разработке)
   --rebuild            пересобрать Better Blur DX и Darkly (после обновления KWin)
   --no-gtk             не трогать GTK
+  --firefox            оформить Firefox (userChrome.css во всех профилях)
+  --telegram           собрать тёмную палитру для Telegram Desktop
   --yes                не спрашивать подтверждение «оставить изменения?»
 H
 }
 
+FIREFOX=0 TELEGRAM=0
 VARIANT=dark GLASS=subtle LAYOUT="" FLOATING=auto DEPS=1 REBUILD=0 GTK=1 YES=0
 for a in "$@"; do case $a in
     --light) VARIANT=light ;;
@@ -25,6 +28,8 @@ for a in "$@"; do case $a in
     --no-deps) DEPS=0 ;;
     --rebuild) REBUILD=1 ;;
     --no-gtk) GTK=0 ;;
+    --firefox) FIREFOX=1 ;;
+    --telegram) TELEGRAM=1 ;;
     --yes) YES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) usage; die "неизвестная опция: $a" ;;
@@ -132,6 +137,7 @@ trap rollback ERR INT TERM
 say "Генерирую и устанавливаю тему"
 rm -rf "$REPO/build"
 python3 "$REPO/tools/generate.py" "$REPO/build"
+python3 "$REPO/tools/palettes.py" konsole "$REPO/build/konsole"
 rm -rf "$DATA/plasma/desktoptheme/frostline" "$DATA"/plasma/look-and-feel/org.frostline.{dark,light}
 mkdir -p "$DATA"
 cp -a "$REPO/build/." "$DATA/"
@@ -183,5 +189,23 @@ if (( ! YES )) && [[ -t 0 ]]; then
     [[ $ok == [yYдД]* ]] || rollback
 fi
 trap - ERR INT TERM
+
+# Сторонние программы — только после подтверждения: откатывать здесь нечего.
+# Сбой тут не должен отменять установку самой темы.
+if (( FIREFOX )); then
+    python3 "$REPO/tools/palettes.py" firefox "$VARIANT" && say "Перезапустите Firefox" ||
+        warn "Firefox оформить не удалось"
+fi
+if (( TELEGRAM )); then
+    night="$STATE/night.tdesktop-theme"
+    palette="$HOME/frostline.tdesktop-palette"
+    url=https://raw.githubusercontent.com/telegramdesktop/tdesktop/14326b8001b151a25c039e74d2c7459047642f12/Telegram/Resources/night.tdesktop-theme
+    if { [[ -s $night ]] || curl -fsSL "$url" -o "$night"; } &&
+        python3 "$REPO/tools/palettes.py" telegram "$night" "$palette"; then
+        say "Telegram: отправьте $palette в «Избранное», откройте файл и примените"
+    else
+        warn "палитру Telegram собрать не удалось"
+    fi
+fi
 say "Готово. Выйдите из сеанса и войдите снова, чтобы стиль подхватили все приложения."
 say "Откат этого запуска: $BACKUP/restore.sh"

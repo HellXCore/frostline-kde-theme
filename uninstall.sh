@@ -27,6 +27,9 @@ if in_plasma; then
 fi
 
 say "Удаляю файлы темы"
+python3 "$REPO/tools/palettes.py" firefox remove || warn "проверьте userChrome.css в профиле Firefox"
+rm -f "$DATA"/konsole/Frostline{Dark,Light}.colorscheme "$STATE/night.tdesktop-theme" \
+      "$HOME/frostline.tdesktop-palette"
 rm -rf "$DATA/plasma/desktoptheme/frostline" "$DATA"/plasma/look-and-feel/org.frostline.{dark,light} \
        "$DATA"/color-schemes/Frostline{Dark,Light}.colors "$STATE/darkly-gtk" \
        "$CACHE/frostline" "$REPO/build"
