@@ -10,7 +10,11 @@ from pathlib import Path
 # ─── ТОКЕНЫ ──────────────────────────────────────────────────────────────────
 ACCENT = "92,170,214"                       # «ледниковый» голубой
 WINDOW_ALPHA = {"active": 219, "inactive": 240}   # titlebar/toolbar окон, 0..255
-RADIUS = {"panel": 16, "dialog": 14, "tooltip": 10, "widget": 12}
+# Ровно два радиуса. Крупный — поверхности (равен радиусу окна Darkly: CornerRadius 8 × 2),
+# малый — всё, что лежит внутри них, и подсказки.
+SURFACE, ELEMENT = 16, 8
+RADIUS = {"surface": SURFACE, "element": ELEMENT,
+          "panel": SURFACE, "dialog": SURFACE, "widget": SURFACE, "tooltip": ELEMENT}
 # плотность матового стекла в оболочке: чем меньше, тем сильнее видно преломление
 FILL = {"panel": .68, "dialog": .74, "tooltip": .82, "widget": .78, "solid": .97}
 RIM = {"top": .24, "side": .11, "bottom": .07}    # световая кромка 1px
@@ -97,6 +101,7 @@ inactiveForeground={s["dim"]}
 # ─── SVG (9-slice FrameSvg) ──────────────────────────────────────────────────
 STYLE = """<style type="text/css" id="current-color-scheme">
 .ColorScheme-Text{color:#eceff4}.ColorScheme-Background{color:#1e2026}
+.ColorScheme-Highlight{color:#5caad6}
 </style>"""
 
 
@@ -212,6 +217,48 @@ def svg(R, op, margin, sh_size=0, sh_alpha=0.0):
             '<rect id="hint-stretch-borders" x="840" y="0" width="4" height="4" opacity="0"/></svg>')
 
 
+def viewitem():
+    """Выделение и наведение в меню и списках: малый радиус, та же 1px кромка, один акцент."""
+    R, C, M = ELEMENT, 32, 6   # M — отступы как у Darkly, чтобы не поехала вёрстка
+    looks = {  # префикс: (цвет, заливка, кромка)
+        "normal": ("Text", 0, 0),
+        "hover": ("Text", .08, .08),
+        "selected": ("Highlight", .24, .55),
+        "selected+hover": ("Highlight", .32, .65),
+    }
+    out = []
+    for row, (prefix, (color, fill, edge)) in enumerate(looks.items()):
+        y = row * 100
+
+        def paint(d, op):
+            return f'<path class="ColorScheme-{color}" fill="currentColor" fill-opacity="{op}" d="{d}"/>'
+
+        def el(name, d, rim_d):
+            out.append(f'<g id="{prefix}-{name}">{paint(d, fill)}{paint(rim_d, edge)}</g>')
+
+        L, a = R + C, R - 1
+        el("topleft", f"M{R},{y+R}H0A{R},{R} 0 0 1 {R},{y}z",
+           f"M0,{y+R}A{R},{R} 0 0 1 {R},{y}V{y+1}A{a},{a} 0 0 0 1,{y+R}z")
+        el("topright", f"M{L},{y+R}V{y}A{R},{R} 0 0 1 {L+R},{y+R}z",
+           f"M{L},{y}A{R},{R} 0 0 1 {L+R},{y+R}H{L+R-1}A{a},{a} 0 0 0 {L},{y+1}z")
+        el("bottomright", f"M{L},{y+L}H{L+R}A{R},{R} 0 0 1 {L},{y+L+R}z",
+           f"M{L+R},{y+L}A{R},{R} 0 0 1 {L},{y+L+R}V{y+L+R-1}A{a},{a} 0 0 0 {L+R-1},{y+L}z")
+        el("bottomleft", f"M{R},{y+L}V{y+L+R}A{R},{R} 0 0 1 0,{y+L}z",
+           f"M{R},{y+L+R}A{R},{R} 0 0 1 0,{y+L}H1A{a},{a} 0 0 0 {R},{y+L+R-1}z")
+        el("top", rect(R, y, C, R), rect(R, y, C, 1))
+        el("bottom", rect(R, y+L, C, R), rect(R, y+L+R-1, C, 1))
+        el("left", rect(0, y+R, R, C), rect(0, y+R, 1, C))
+        el("right", rect(L, y+R, R, C), rect(L+R-1, y+R, 1, C))
+        out.append(f'<path id="{prefix}-center" class="ColorScheme-{color}" fill="currentColor" '
+                   f'fill-opacity="{fill}" d="{rect(R, y+R, C, C)}"/>')
+        for i, side in enumerate(("top", "bottom", "left", "right")):
+            w, h = (4, M) if side in ("top", "bottom") else (M, 4)
+            out.append(f'<rect id="{prefix}-hint-{side}-margin" x="{100+i*20}" y="{y}" '
+                       f'width="{w}" height="{h}" opacity="0"/>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="420">{STYLE}{"".join(out)}'
+            '<rect id="hint-stretch-borders" x="190" y="0" width="4" height="4" opacity="0"/></svg>')
+
+
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -229,8 +276,9 @@ def plasma_style(root):
     for name, (r, f, m, ss, sa) in parts.items():
         write(d / f"{name}.svg", svg(RADIUS[r], FILL[f], m, ss, sa))
         write(d / f"solid/{name}.svg", svg(RADIUS[r], FILL["solid"], m, ss, sa))
+    write(d / "widgets/viewitem.svg", viewitem())
     write(d / "metadata.json", json.dumps({"KPlugin": {
-        "Id": "frostline", "Name": "Frostline", "Version": "0.1.1", "License": "GPL-2.0-or-later",
+        "Id": "frostline", "Name": "Frostline", "Version": "0.2.0", "License": "GPL-2.0-or-later",
         "Description": "Матовое стекло со световой кромкой поверх Darkly"},
         "X-Plasma-API-Minimum-Version": "6.0"}, ensure_ascii=False, indent=2))
     write(d / "plasmarc", """[Settings]
