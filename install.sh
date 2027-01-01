@@ -62,7 +62,7 @@ have plasma-apply-lookandfeel || die "$(t "это не KDE Plasma 6" "this is no
 in_plasma || die "$(t "запустите из сеанса Plasma (восстановление из TTY — через restore.sh)" "run from a Plasma session (to recover from a TTY use restore.sh)")"
 mkdir -p "$STATE"
 
-# ─── зависимости ────────────────────────────────────────────────────────────
+# ─── dependencies ────────────────────────────────────────────────────────────
 pkg_ver() { pacman -Q "$1" 2>/dev/null | awk '{print $2}'; }
 darkly_pkg() { grep -m1 -xE 'darkly(-frostline|-bin|-git)?' < <(pacman -Qq 2>/dev/null) || true; }
 darkly_new_enough() {

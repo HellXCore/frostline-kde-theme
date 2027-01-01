@@ -8,7 +8,8 @@ license=(GPL-2.0-or-later)
 depends=(qt6-base qt6-declarative kcoreaddons kcmutils kcolorscheme kconfig kconfigwidgets
          kguiaddons ki18n kiconthemes kwindowsystem kdecoration kirigami
          frameworkintegration kwin)
-makedepends=(git cmake extra-cmake-modules)
+# vulkan-*: KWinConfig.cmake requires Vulkan, needed to build the floating titlebar effect
+makedepends=(git cmake extra-cmake-modules vulkan-headers vulkan-icd-loader)
 provides=(darkly)
 conflicts=(darkly darkly-bin darkly-git)
 source=("git+$url.git#commit=2b3cc997867da193b3df3fffc0598ceeca5b7841"
